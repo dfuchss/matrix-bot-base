@@ -29,7 +29,8 @@ fun main() {
         val config: IConfig = // Load config here 
             commands = listOf(HelpCommand(config, "FancyBot") { commands }, QuitCommand(), LogoutCommand(), ChangeUsernameCommand(), /* Custom commands here */)
 
-        val matrixClient = getMatrixClient(config)
+        // Reuses the session from config.dataDirectory or logs in (password or OAuth2 device login, see below)
+        val matrixClient = getMatrixClient(config, deviceDisplayName = "FancyBot")
 
         val matrixBot = MatrixBot(matrixClient, config)
         matrixBot.subscribeContent { event -> handleCommand(commands, event, matrixBot, config) }
@@ -45,31 +46,6 @@ fun main() {
         }
     }
 }
-
-private suspend fun getMatrixClient(config: Config): MatrixClient {
-    val existingMatrixClient = MatrixClient.create(
-        createRepositoriesModule(config),
-        createMediaStoreModule(config),
-        createCryptoDriverModule()
-    ).getOrNull()
-    if (existingMatrixClient != null) {
-        return existingMatrixClient
-    }
-
-    val matrixClient = MatrixClient.create(
-        createRepositoriesModule(config),
-        createMediaStoreModule(config),
-        createCryptoDriverModule(),
-        MatrixClientAuthProviderData.classicLogin(
-            baseUrl = Url(config.baseUrl),
-            identifier = IdentifierType.User(config.username),
-            password = config.password,
-            initialDeviceDisplayName = "An interesting bot"
-        ).getOrThrow()
-    ).getOrThrow()
-
-    return matrixClient
-}
 ```
 
 You also need a suitable configuration for your bot. You may use a class like this:
@@ -80,7 +56,7 @@ You also need a suitable configuration for your bot. You may use a class like th
  * @param[prefix] the command prefix the bot listens to. By default, "bot"
  * @param[baseUrl] the base url of the matrix server the bot shall use
  * @param[username] the username of the bot's account
- * @param[password] the password of the bot's account
+ * @param[password] the password of the bot's account (optional, omit it to use OAuth2 device login)
  * @param[dataDirectory] the path to the databases and media folder
  * @param[admins] the matrix ids of the admins. E.g. "@user:invalid.domain"
  * @param[users] the matrix ids of the authorized users or servers. E.g. "@user:invalid.domain" or ":invalid.domain"
@@ -89,7 +65,7 @@ data class Config(
     @JsonProperty override val prefix: String = "bot",
     @JsonProperty override val baseUrl: String,
     @JsonProperty override val username: String,
-    @JsonProperty override val password: String,
+    @JsonProperty override val password: String? = null,
     @JsonProperty override val dataDirectory: String,
     @JsonProperty override val admins: List<String>,
     @JsonProperty override val users: List<String>,
@@ -122,3 +98,22 @@ This creates a bot that can be used to handle text messages. The bot will automa
 * `quit` - Quits the bot
 * `logout` - Quits the bot and logs out all sessions
 * `name {username}` - Changes the username of the bot
+
+## Login
+
+`getMatrixClient(config)` (package `org.fuchss.matrix.bots.helper`) reuses the session stored in `dataDirectory`.
+Only if there is no session yet, it logs in. The configuration decides how:
+
+* `password` is set: classic password login (`m.login.password`) with `username` and `password`.
+* `password` is omitted (or empty): OAuth2 device login, e.g., for homeservers using the [Matrix Authentication Service (MAS)](https://element-hq.github.io/matrix-authentication-service/) like matrix.org.
+
+If the homeserver does not support the configured method, the bot logs an error and throws a `LoginNotSupportedException` that tells you whether to add or remove `password`.
+
+### Login on MAS/OAuth2 servers
+
+1. Remove `password` from your `config.json` (keep `baseUrl` and `username`).
+2. Start the bot with an empty `dataDirectory`. It logs a URL and a code, e.g. `Login required: open https://account.example.org/link?code=ABCD-EFGH ...`.
+3. Open the URL in a browser, log in **as the bot account** and approve the login. The bot continues automatically.
+4. The tokens are stored in the database in `dataDirectory` and refreshed automatically. Restarts need no further interaction.
+
+You have to approve again only if the session is gone, i.e., after deleting the database or after a logout (e.g., the `logout` command or removing the session in your account management).

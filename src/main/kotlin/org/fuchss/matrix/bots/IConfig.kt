@@ -8,7 +8,7 @@ package org.fuchss.matrix.bots
  * settings, and storage paths.
  *
  * Implementations must provide:
- * - Matrix server connection details ([baseUrl], [username], [password])
+ * - Matrix server connection details ([baseUrl], [username], optionally [password])
  * - Command prefix for bot interaction ([prefix])
  * - Authorization lists ([admins], [users])
  * - Local storage path ([dataDirectory])
@@ -46,9 +46,14 @@ interface IConfig {
     val username: String
 
     /**
-     * The password of the bot's account.
+     * The password of the bot's account. Optional.
+     *
+     * If set (not null and not blank), the bot logs in with `m.login.password`.
+     * If not set, the bot uses the OAuth2 device authorization flow (e.g., for homeservers using the Matrix Authentication Service).
+     * Implementations may override this with a non-null [String].
      */
-    val password: String
+    val password: String?
+        get() = null
 
     /**
      * The path to the databases and media folder
@@ -70,8 +75,8 @@ interface IConfig {
             error("Please verify that prefix is not empty!")
         }
 
-        if (baseUrl.isBlank() || username.isBlank() || password.isBlank()) {
-            error("Please verify that baseUrl, username, and password are not null!")
+        if (baseUrl.isBlank() || username.isBlank()) {
+            error("Please verify that baseUrl and username are not empty!")
         }
 
         if (dataDirectory.isBlank()) {

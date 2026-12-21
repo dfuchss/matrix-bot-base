@@ -2,20 +2,12 @@ package org.fuchss.matrix.bots
 
 import de.connect2x.lognity.api.backend.Backend
 import de.connect2x.lognity.backend.DefaultBackend
-import de.connect2x.trixnity.client.MatrixClient
-import de.connect2x.trixnity.client.create
-import de.connect2x.trixnity.clientserverapi.client.MatrixClientAuthProviderData
-import de.connect2x.trixnity.clientserverapi.client.classicLogin
-import de.connect2x.trixnity.clientserverapi.model.authentication.IdentifierType
 import de.connect2x.trixnity.core.MatrixServerException
-import io.ktor.http.Url
 import kotlinx.coroutines.runBlocking
 import org.fuchss.matrix.bots.command.ChangeUsernameCommand
 import org.fuchss.matrix.bots.command.LogoutCommand
 import org.fuchss.matrix.bots.command.QuitCommand
-import org.fuchss.matrix.bots.helper.createCryptoDriverModule
-import org.fuchss.matrix.bots.helper.createMediaStoreModule
-import org.fuchss.matrix.bots.helper.createRepositoriesModule
+import org.fuchss.matrix.bots.helper.getMatrixClient
 import org.fuchss.matrix.bots.helper.handleCommand
 import org.fuchss.matrix.bots.helper.handleEncryptedCommand
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -54,7 +46,7 @@ class MatrixBotTest {
 
                     val commands = listOf(QuitCommand(), LogoutCommand(), ChangeUsernameCommand())
 
-                    val matrixClient = getMatrixClient(config)
+                    val matrixClient = getMatrixClient(config, deviceDisplayName = "CI Test")
 
                     val matrixBot = MatrixBot(matrixClient, config)
                     matrixBot.subscribeContent { event -> handleCommand(commands, event, matrixBot, config) }
@@ -65,29 +57,5 @@ class MatrixBotTest {
             }
 
         assertEquals("statusCode=403 Forbidden errorResponse=Forbidden(error=Invalid username/password) retryAfter=null", exception.message)
-    }
-
-    private suspend fun getMatrixClient(config: IConfig): MatrixClient {
-        val existingMatrixClient = MatrixClient.create(createRepositoriesModule(config), createMediaStoreModule(config), createCryptoDriverModule()).getOrNull()
-        if (existingMatrixClient != null) {
-            return existingMatrixClient
-        }
-
-        val matrixClient =
-            MatrixClient
-                .create(
-                    createRepositoriesModule(config),
-                    createMediaStoreModule(config),
-                    createCryptoDriverModule(),
-                    MatrixClientAuthProviderData
-                        .classicLogin(
-                            baseUrl = Url(config.baseUrl),
-                            identifier = IdentifierType.User(config.username),
-                            password = config.password,
-                            initialDeviceDisplayName = "CI Test"
-                        ).getOrThrow()
-                ).getOrThrow()
-
-        return matrixClient
     }
 }
